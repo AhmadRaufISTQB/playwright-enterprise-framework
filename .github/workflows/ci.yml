@@ -149,7 +149,7 @@ jobs:
           mkdir -p site
           cp -r allure-report/. site/
           cp -r playwright-report site/playwright
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
           path: site
