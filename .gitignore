@@ -2,8 +2,10 @@ node_modules/
 test-results/
 playwright-report/
 blob-report/
-playwright/.auth/
+allure-results/
+allure-report/
 reports/
 .env
 *.log
 .DS_Store
+allure-history/

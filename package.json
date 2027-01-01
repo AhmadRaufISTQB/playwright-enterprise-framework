@@ -1,0 +1,58 @@
+{
+  "name": "playwright-enterprise-framework",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Enterprise-grade UI, API and end-to-end test automation framework built with Playwright and TypeScript",
+  "author": "Ahmad Rauf",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "app": "TEST_HOOKS=1 node demo-app/server.js",
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:regression": "playwright test --grep @regression",
+    "test:api": "playwright test --project=api",
+    "test:ui": "playwright test --project=chromium",
+    "test:a11y": "playwright test --grep @a11y",
+    "test:headed": "playwright test --project=chromium --headed",
+    "test:debug": "PWDEBUG=1 playwright test --project=chromium",
+    "report": "playwright show-report",
+    "allure:generate": "allure generate ./allure-results -o ./allure-report",
+    "allure:open": "allure open ./allure-report",
+    "allure:serve": "npm run allure:generate && npm run allure:open",
+    "clean": "rm -rf allure-results allure-report playwright-report test-results blob-report reports",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run format:check && npm run typecheck",
+    "prepare": "husky || true"
+  },
+  "lint-staged": {
+    "*.{ts,mjs,js}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": "prettier --write"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.5",
+    "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^22.20.8",
+    "allure": "^3.34.1",
+    "allure-playwright": "^3.17.0",
+    "dotenv": "^18.0.10",
+    "eslint": "^9.39.5",
+    "eslint-plugin-playwright": "^2.12.3",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
+    "zod": "^4.6.7"
+  }
+}
