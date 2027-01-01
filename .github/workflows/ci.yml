@@ -1,0 +1,170 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Nightly full regression on every browser (02:17 UTC).
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 'Only run tests matching this tag, e.g. @smoke'
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: 'true'
+  # Passed through env, never interpolated into scripts directly.
+  GREP: ${{ inputs.grep }}
+
+jobs:
+  quality:
+    name: Lint, format and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  api:
+    name: API tests
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright test --project=api ${GREP:+--grep "$GREP"}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: results-api
+          path: |
+            allure-results
+            blob-report
+          retention-days: 7
+
+  ui:
+    name: UI tests (shard ${{ matrix.shard }}/2)
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      CROSS_BROWSER: ${{ github.event_name == 'schedule' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install browsers
+        run: |
+          if [ "$CROSS_BROWSER" = "1" ]; then
+            npx playwright install --with-deps chromium firefox webkit
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Run UI, end-to-end and accessibility tests
+        run: |
+          PROJECTS="--project=chromium --project=mobile-chrome"
+          if [ "$CROSS_BROWSER" = "1" ]; then PROJECTS="$PROJECTS --project=firefox --project=webkit"; fi
+          npx playwright test $PROJECTS --shard=${{ matrix.shard }}/2 ${GREP:+--grep "$GREP"}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: results-ui-${{ matrix.shard }}
+          path: |
+            allure-results
+            blob-report
+          retention-days: 7
+
+  report:
+    name: Build reports
+    if: ${{ !cancelled() }}
+    needs: [api, ui]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+      - name: Collect results from every job
+        run: |
+          mkdir -p allure-results all-blob-reports
+          find results -path '*allure-results/*' -type f -exec cp {} allure-results/ \;
+          find results -path '*blob-report/*' -name '*.zip' -exec cp {} all-blob-reports/ \;
+      # Keeps Allure's run history between builds, so trends and flaky-test detection work.
+      - uses: actions/cache/restore@v4
+        with:
+          path: allure-history
+          key: allure-history-${{ github.run_id }}
+          restore-keys: allure-history-
+      - run: npx allure generate ./allure-results
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: allure-history
+          key: allure-history-${{ github.run_id }}
+      - run: npx playwright merge-reports --reporter html ./all-blob-reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            allure-report
+            playwright-report
+          retention-days: 14
+      - name: Prepare the GitHub Pages site
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p site
+          cp -r allure-report/. site/
+          cp -r playwright-report site/playwright
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+
+  publish:
+    name: Publish report to GitHub Pages
+    if: github.ref == 'refs/heads/main' && !cancelled()
+    needs: report
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
