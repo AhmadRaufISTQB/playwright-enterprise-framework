@@ -54,7 +54,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright test --project=api ${GREP:+--grep "$GREP"}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: results-api
@@ -93,7 +93,7 @@ jobs:
           PROJECTS="--project=chromium --project=mobile-chrome"
           if [ "$CROSS_BROWSER" = "1" ]; then PROJECTS="$PROJECTS --project=firefox --project=webkit"; fi
           npx playwright test $PROJECTS --shard=${{ matrix.shard }}/2 ${GREP:+--grep "$GREP"}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: results-ui-${{ matrix.shard }}
@@ -136,7 +136,7 @@ jobs:
           path: allure-history
           key: allure-history-${{ github.run_id }}
       - run: npx playwright merge-reports --reporter html ./all-blob-reports
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: reports
           path: |
